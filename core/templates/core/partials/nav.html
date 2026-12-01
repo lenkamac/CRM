@@ -18,14 +18,8 @@
             <ul class="navbar-nav text-end">
                 {% if request.user.is_authenticated %}
 
-
                 {% else %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'login' %}">Login</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'userprofile:register' %}">Sign up</a>
-                    </li>
+
                 {% endif %}
             </ul>
         </div>
