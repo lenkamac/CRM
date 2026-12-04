@@ -79,7 +79,7 @@ def inbox_list(request):
             Q(body_text__icontains=query)
         )
 
-    paginator = Paginator(emails, 25)
+    paginator = Paginator(emails, 100)
     page_obj = paginator.get_page(request.GET.get('page'))
 
     return render(request, 'inbox/inbox_list.html', {

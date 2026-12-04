@@ -12,6 +12,16 @@
     background-color: rgba(76, 108, 138, 0.15);
 }
 
+.inbox-scroll {
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+.inbox-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
 .inbox-btn {
     background-color: #4c6c8ad9;
     color: white;
