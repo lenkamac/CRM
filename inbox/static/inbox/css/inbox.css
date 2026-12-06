@@ -17,7 +17,7 @@
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: #6c757d;
+    color: #36373a;
     padding-left: 1rem;
 }
 .inbox-folder-action {
@@ -34,7 +34,7 @@
     min-width: 0;
 }
 .inbox-folder-delete {
-    color: #adb5bd;
+    color: #36373a;
     visibility: hidden;
 }
 .inbox-folder-item:hover .inbox-folder-delete,
