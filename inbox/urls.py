@@ -21,4 +21,5 @@ urlpatterns = [
     path('<int:pk>/delete/', views.inbox_delete, name='delete'),
     path('<int:pk>/link/', views.inbox_link_contact, name='link_contact'),
     path('attachment/<int:pk>/', views.inbox_attachment, name='attachment'),
+    path('autocomplete/', views.inbox_autocomplete, name='autocomplete'),
 ]

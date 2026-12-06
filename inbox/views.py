@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import FileResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import redirect, render, get_object_or_404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
@@ -429,3 +429,25 @@ def inbox_not_connected(request):
     if _is_connected(request.user):
         return redirect('inbox:list')
     return render(request, 'inbox/inbox_not_connected.html')
+
+
+@login_required
+def inbox_autocomplete(request):
+    query = request.GET.get('q', '').strip()
+    results = []
+    if query:
+        # Prefix match: typing "A" suggests only emails whose subject,
+        # sender name or sender address starts with "A"; each extra letter narrows it.
+        emails = Email.objects.filter(owner=request.user).filter(
+            Q(subject__istartswith=query) |
+            Q(sender_name__istartswith=query) |
+            Q(sender_email__istartswith=query)
+        ).order_by('-received_at')
+        results = [
+            {
+                'id': email.id,
+                'text': f'{email.sender_name or email.sender_email} - {email.subject or "(no subject)"}',
+            }
+            for email in emails[:15]
+        ]
+    return JsonResponse({'results': results})

@@ -30,6 +30,10 @@
     background-color: rgba(76, 108, 138, 0.08);
     border-radius: 5px;
 }
+.inbox-folder-item {
+    min-width: 0;
+    max-width: 100%;
+}
 .inbox-folder-item .nav-link {
     min-width: 0;
 }
@@ -123,7 +127,17 @@
 }
 
 /* Scrollable list of mailbox folders */
+.inbox-folders {
+    min-width: 0;
+    max-width: 100%;
+}
+.inbox-folders > li {
+    min-width: 0;
+    max-width: 100%;
+}
 .inbox-folder-scroll {
+    width: 100%;
+    max-width: 100%;
     max-height: 40vh;
     overflow-y: auto;
     overflow-x: hidden;

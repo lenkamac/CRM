@@ -43,7 +43,7 @@
                         <i class="bi bi-arrow-repeat me-1"></i>Sync mail
                     </button>
                 </form>
-                <ul class="nav flex-column inbox-folders">
+                <ul class="nav flex-column flex-nowrap inbox-folders">
                     <li class="nav-item">
                         <a class="nav-link {% if folder == 'inbox' %}active{% endif %}" href="?folder=inbox">
                             <i class="bi bi-inbox me-2"></i>Inbox
@@ -90,9 +90,9 @@
                         </form>
                     </li>
                     <li class="nav-item">
-                        <ul class="nav flex-column flex-nowrap inbox-folder-scroll">
+                        <ul class="nav flex-column flex-nowrap inbox-folder-scroll align-items-start">
                     {% for f in folders %}
-                        <li class="nav-item d-flex align-items-center inbox-folder-item">
+                        <li class="nav-item d-flex align-items-start inbox-folder-item">
                             <a class="nav-link flex-grow-1 text-truncate {% if current_folder.pk == f.pk %}active{% endif %}"
                                href="?folder={{ f.pk }}" title="{{ f.path_display }}" style="padding-left: {{ f.indent }}rem;">
                                 <i class="bi {% if f.has_children %}bi-folder2-open{% else %}bi-folder{% endif %} me-2"></i>{{ f.display_name }}
@@ -132,9 +132,26 @@
                     <input type="hidden" name="folder" value="{{ folder }}">
                     <div class="row g-2">
                         <div class="col-12 col-md">
-                            <input type="text" name="q" class="form-control form-control-sm fs-6"
-                                   placeholder="Search by subject, sender, recipient or text"
-                                   value="{{ request.GET.q|default:'' }}" autocomplete="off">
+                          <div class="position-relative">
+                            <input type="text"
+                                   name="q"
+                                   id="inbox-search"
+                                   class="form-control form-control-sm fs-6"
+                                   placeholder="Search by subject, sender"
+                                   value="{{ request.GET.q|default:'' }}"
+                                   autocomplete="off"
+                                   data-autocomplete-url="{% url 'inbox:autocomplete' %}"
+                                   data-detail-base="{% url 'inbox:list' %}">
+                            <ul id="email-autocomplete-list" class="list-group position-absolute w-100 text-start"
+                                                            style="
+                                                                display: none;
+                                                                z-index: 1000;
+                                                                max-height: 260px;
+                                                                overflow-y: auto;
+                                                                box-shadow: 0 4px 12px rgba(0,0,0,.15);
+                                                                left: 0;
+                                                            "></ul>
+                          </div>
                         </div>
                         <div class="col-12 col-md-auto">
                             <button type="submit" class="btn btn-sm fs-6 w-100 inbox-btn">Search</button>
@@ -311,6 +328,7 @@
             }
         })();
     </script>
+    <script src="{% static 'inbox/js/inbox.js' %}"></script>
     <script src="{% static 'js/project.js' %}"></script>
 
 {% endblock %}
