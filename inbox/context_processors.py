@@ -1,4 +1,4 @@
-from .models import Email, MailAccount
+from .models import Email, MailAccount, MailFolder
 
 
 def unread_emails(request):
@@ -8,4 +8,5 @@ def unread_emails(request):
     account = MailAccount.objects.filter(user=request.user).first()
     if not (account and account.is_connected):
         return {}  # no badge while the mailbox is disconnected
-    return {'inbox_unread_count': Email.objects.filter(owner=request.user, folder=Email.INBOX, is_read=False).count()}
+    unread = Email.objects.filter(owner=request.user, mail_folder__imap_name=MailFolder.INBOX, is_read=False)
+    return {'inbox_unread_count': unread.count()}

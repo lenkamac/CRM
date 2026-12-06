@@ -82,6 +82,33 @@
                                 <td class="inbox-meta-label">Date</td>
                                 <td>{{ mail.received_at|date:"d.m.Y H:i" }}</td>
                             </tr>
+                            {% if mail.folder == 'inbox' %}
+                                <tr>
+                                    <td class="inbox-meta-label">Folder</td>
+                                    <td>
+                                        {% if mail.mail_folder %}
+                                            <a href="{% url 'inbox:list' %}?folder={% if mail.mail_folder.is_inbox %}inbox{% else %}{{ mail.mail_folder.pk }}{% endif %}"
+                                               class="inbox-a-subject"><i class="bi bi-folder me-1"></i>{{ mail.mail_folder.path_display }}</a>
+                                            {% if mail.imap_uid and move_targets %}
+                                                <form method="post" action="{% url 'inbox:bulk_action' %}" class="d-inline-flex gap-1 ms-2 align-middle">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="email_ids" value="{{ mail.pk }}">
+                                                    <input type="hidden" name="next" value="{{ request.path }}">
+                                                    <label for="move-target" class="visually-hidden">Move to folder</label>
+                                                    <select name="target_folder" id="move-target" class="form-select form-select-sm w-auto">
+                                                        {% for f in move_targets %}<option value="{{ f.pk }}">{{ f.option_label }}</option>{% endfor %}
+                                                    </select>
+                                                    <button type="submit" name="action" value="move" class="btn btn-sm btn-outline-secondary text-nowrap">
+                                                        <i class="bi bi-folder-symlink me-1"></i>Move
+                                                    </button>
+                                                </form>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="text-secondary"><i class="bi bi-archive me-1"></i>Archived &ndash; no longer in a synced folder of your mailbox</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endif %}
                         </table>
 
                         {% if mail.body_html %}

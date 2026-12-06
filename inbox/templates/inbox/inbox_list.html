@@ -23,7 +23,7 @@
         <div class="row justify-content-center">
             <div class="col-12">
                 <div class="text-center pt-md-3">
-                    <h4 class="fw-bolder">Inbox</h4>
+                    <h4 class="fw-bolder">Inbox{% if current_folder %} <span class="fw-normal text-secondary">/ {{ current_folder.path_display }}</span>{% endif %}</h4>
                 </div>
             </div>
             <div class="col-12 text-center">
@@ -65,6 +65,48 @@
                             <i class="bi bi-send me-2"></i>Sent
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if folder == 'archived' %}active{% endif %}" href="?folder=archived"
+                           title="Emails that are no longer in any synced folder of your mailbox (archived, deleted or moved elsewhere). They are kept in the CRM.">
+                            <i class="bi bi-archive me-2"></i>Archived
+                        </a>
+                    </li>
+                    <!-- Mailbox folders -->
+                    <li class="nav-item mt-2 border-top pt-2 d-flex justify-content-between align-items-center">
+                        <span class="inbox-folders-title">Folders</span>
+                        <button type="button" class="btn btn-sm border-0 bg-transparent p-0 me-2 inbox-folder-action"
+                                data-bs-toggle="collapse" data-bs-target="#new-folder-form" title="New folder"
+                                aria-expanded="false" aria-controls="new-folder-form">
+                            <i class="bi bi-folder-plus"></i>
+                        </button>
+                    </li>
+                    <li class="collapse" id="new-folder-form">
+                        <form method="post" action="{% url 'inbox:folder_create' %}" class="p-2 mb-1 inbox-folder-form text-black">
+                            {% csrf_token %}
+                            {{ folder_form.name }}
+                            <label class="form-label small mb-0 mt-1" for="{{ folder_form.parent.id_for_label }}">Inside</label>
+                            {{ folder_form.parent }}
+                            <button type="submit" class="btn btn-sm inbox-btn w-100 mt-2">Create folder</button>
+                        </form>
+                    </li>
+                    {% for f in folders %}
+                        <li class="nav-item d-flex align-items-center inbox-folder-item">
+                            <a class="nav-link flex-grow-1 text-truncate {% if current_folder.pk == f.pk %}active{% endif %}"
+                               href="?folder={{ f.pk }}" title="{{ f.path_display }}" style="padding-left: {{ f.indent }}rem;">
+                                <i class="bi {% if f.has_children %}bi-folder2-open{% else %}bi-folder{% endif %} me-2"></i>{{ f.display_name }}
+                                {% if f.unread %}<span class="badge bg-secondary float-end">{{ f.unread }}</span>{% endif %}
+                            </a>
+                            <form method="post" action="{% url 'inbox:folder_delete' f.pk %}"
+                                  onsubmit="return confirm('Delete the folder &quot;{{ f.path_display|escapejs }}&quot;{% if f.has_children %} and all its subfolders{% endif %} from your mailbox?\n\nIts emails are moved to your Inbox first, nothing is lost.');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm border-0 bg-transparent p-0 ms-1 inbox-folder-delete text-danger" title="Delete folder">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                        </li>
+                    {% empty %}
+                        <li class="nav-item small text-secondary px-3">No folders yet. Sync mail to load them from your mailbox.</li>
+                    {% endfor %}
                     <li class="nav-item mt-2 border-top pt-2">
                         <a class="nav-link" href="{% url 'inbox:settings' %}">
                             <i class="bi bi-gear me-2"></i>Settings
@@ -110,6 +152,20 @@
                                 onclick="return confirm('Remove selected emails from the CRM? They stay in your mailbox.');">
                             <i class="bi bi-trash3 me-1"></i>Delete
                         </button>
+                        {% if folder != 'sent' and folder != 'archived' and move_targets %}
+                            <div class="input-group input-group-sm w-auto ms-auto">
+                                <label class="input-group-text" for="move-target" title="Move to folder"><i class="bi bi-folder-symlink"></i></label>
+                                <select name="target_folder" id="move-target" class="form-select form-select-sm">
+                                    <option value="">Move to…</option>
+                                    {% for f in move_targets %}
+                                        {% if f.is_inbox and folder != 'inbox' or not f.is_inbox and f.pk != current_folder.pk %}
+                                            <option value="{{ f.pk }}">{{ f.option_label }}</option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" name="action" value="move" class="btn btn-sm btn-outline-secondary">Move</button>
+                            </div>
+                        {% endif %}
                     </div>
 
                     <div class="table-responsive-custom inbox-scroll">

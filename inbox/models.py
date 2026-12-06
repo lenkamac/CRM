@@ -57,7 +57,64 @@ class MailAccount(models.Model):
         return formataddr((name, self.email_address)) if name else self.email_address
 
 
+class MailFolder(models.Model):
+    """A folder of the user's mailbox (IMAP), synced to the CRM. INBOX is a folder too."""
+    INBOX = 'INBOX'
+
+    owner = models.ForeignKey(User, related_name='mail_folders', on_delete=models.CASCADE)
+    # Name on the server, as used in IMAP commands (modified UTF-7, with the namespace prefix)
+    imap_name = models.CharField(max_length=255)
+    # Readable path without the namespace prefix, e.g. "Clients/Acme"
+    name = models.CharField(max_length=255)
+    delimiter = models.CharField(max_length=1, blank=True)
+    uidvalidity = models.PositiveBigIntegerField(blank=True, null=True)
+    # Highest UID already looked at - newer messages are fetched on the next sync
+    last_uid = models.PositiveBigIntegerField(blank=True, null=True)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['owner', 'imap_name'], name='unique_mail_folder_per_owner'),
+        ]
+
+    def __str__(self):
+        return self.path_display
+
+    @property
+    def is_inbox(self):
+        return self.imap_name == self.INBOX
+
+    @property
+    def segments(self):
+        return self.name.split(self.delimiter) if self.delimiter else [self.name]
+
+    @property
+    def display_name(self):
+        return 'Inbox' if self.is_inbox else self.segments[-1]
+
+    @property
+    def path_display(self):
+        if self.is_inbox:
+            return 'Inbox'
+        return ' / '.join(self.segments)
+
+    @property
+    def depth(self):
+        segments = self.segments
+        # Folders below INBOX (allowed by some servers) are shown as top-level folders
+        skip = 1 if len(segments) > 1 and segments[0].upper() == self.INBOX else 0
+        return len(segments) - 1 - skip
+
+    @property
+    def sort_key(self):
+        return [(0 if i == 0 and s.upper() == self.INBOX else 1, s.lower()) for i, s in enumerate(self.segments)]
+
+    def is_descendant_of(self, other):
+        return bool(other.delimiter) and self.imap_name.startswith(other.imap_name + other.delimiter)
+
+
 class Email(models.Model):
+    # folder = direction: received (synced from the mailbox) or sent from the CRM
     INBOX = 'inbox'
     SENT = 'sent'
 
@@ -68,6 +125,8 @@ class Email(models.Model):
 
     owner = models.ForeignKey(User, related_name='emails', on_delete=models.CASCADE)
     folder = models.CharField(max_length=20, choices=CHOICES_FOLDER, default=INBOX)
+    # Mailbox folder the message is in; empty = no longer in any synced folder ("Archived")
+    mail_folder = models.ForeignKey(MailFolder, related_name='emails', on_delete=models.SET_NULL, null=True, blank=True)
     imap_uid = models.PositiveBigIntegerField(blank=True, null=True)
     message_id = models.CharField(max_length=998)
     in_reply_to = models.CharField(max_length=998, blank=True)
@@ -88,7 +147,9 @@ class Email(models.Model):
     class Meta:
         ordering = ['-received_at']
         constraints = [
-            models.UniqueConstraint(fields=['owner', 'folder', 'message_id'], name='unique_email_per_owner_folder'),
+            models.UniqueConstraint(fields=['owner', 'message_id'], condition=models.Q(folder='sent'),
+                                    name='unique_sent_email_per_owner'),
+            models.UniqueConstraint(fields=['mail_folder', 'imap_uid'], name='unique_email_uid_per_mail_folder'),
         ]
 
     def __str__(self):

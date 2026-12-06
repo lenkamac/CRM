@@ -12,6 +12,39 @@
     background-color: rgba(76, 108, 138, 0.15);
 }
 
+.inbox-folders-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #6c757d;
+    padding-left: 1rem;
+}
+.inbox-folder-action {
+    color: #364a69;
+}
+.inbox-folder-action:hover {
+    color: #1c4e6a;
+}
+.inbox-folder-form {
+    background-color: rgba(76, 108, 138, 0.08);
+    border-radius: 5px;
+}
+.inbox-folder-item .nav-link {
+    min-width: 0;
+}
+.inbox-folder-delete {
+    color: #adb5bd;
+    visibility: hidden;
+}
+.inbox-folder-item:hover .inbox-folder-delete,
+.inbox-folder-delete:focus {
+    visibility: visible;
+}
+.inbox-folder-delete:hover {
+    color: #dc3545;
+}
+
 .inbox-scroll {
     max-height: 65vh;
     overflow-y: auto;

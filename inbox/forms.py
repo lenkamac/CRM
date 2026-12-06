@@ -4,7 +4,7 @@ from email.utils import getaddresses
 
 from client.models import Client
 from lead.models import Lead
-from .models import MailAccount
+from .models import MailAccount, MailFolder
 
 
 class MultipleFileInput(forms.ClearableFileInput):
@@ -69,6 +69,36 @@ class LinkContactForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields['client'].queryset = Client.objects.filter(created_by=user)
         self.fields['lead'].queryset = Lead.objects.filter(created_by=user)
+
+
+class FolderChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return obj.path_display
+
+
+class MailFolderForm(forms.Form):
+    name = forms.CharField(
+        max_length=100,
+        widget=forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': 'Folder name'}),
+    )
+    parent = FolderChoiceField(
+        queryset=MailFolder.objects.none(), required=False, empty_label='Top level',
+        widget=forms.Select(attrs={'class': 'form-select form-select-sm'}),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['parent'].queryset = MailFolder.objects.filter(owner=user).exclude(imap_name=MailFolder.INBOX)
+
+    def clean_name(self):
+        name = self.cleaned_data['name'].strip()
+        if not name:
+            raise forms.ValidationError('Enter a folder name.')
+        if any(c in name for c in '*%"\\') or any(ord(c) < 0x20 for c in name):
+            raise forms.ValidationError('The folder name cannot contain * % " \\ or control characters.')
+        if name.upper() == MailFolder.INBOX:
+            raise forms.ValidationError('This folder name is reserved.')
+        return name
 
 
 # Server presets for common providers (filled into the form by JavaScript, the user can still change them)

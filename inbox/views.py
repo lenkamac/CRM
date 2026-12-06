@@ -5,7 +5,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import FileResponse
 from django.shortcuts import redirect, render, get_object_or_404
 from django.urls import reverse
@@ -13,10 +13,14 @@ from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from .contact_extract import original_contact
-from .forms import MAIL_PROVIDERS, ComposeEmailForm, LinkContactForm, MailAccountForm
-from .gmail_service import (MailNotConfigured, check_connection, fetch_emails, mailbox_address, send_email,
+from .forms import MAIL_PROVIDERS, ComposeEmailForm, LinkContactForm, MailAccountForm, MailFolderForm
+from .gmail_service import (MailError, MailNotConfigured, check_connection, create_folder, delete_emails,
+                            delete_folder, fetch_emails, mailbox_address, move_emails, reset_mailbox, send_email,
                             set_read_flag)
-from .models import Email, EmailAttachment, MailAccount
+from .models import Email, EmailAttachment, MailAccount, MailFolder
+
+# Errors of mailbox operations that are shown to the user as a message
+MAILBOX_ERRORS = (MailError, MailNotConfigured, imaplib.IMAP4.error, OSError)
 
 
 def _push_read_flag(request, emails, is_read):
@@ -44,6 +48,19 @@ def mailbox_required(view):
     return wrapper
 
 
+def _folder_tree(user, with_unread=False):
+    """The user's mailbox folders in tree order (INBOX first), each with .indent for the sidebar."""
+    folders = MailFolder.objects.filter(owner=user)
+    if with_unread:
+        folders = folders.annotate(unread=Count('emails', filter=Q(emails__is_read=False)))
+    folders = sorted(folders, key=lambda f: f.sort_key)
+    for f in folders:
+        f.indent = f'{0.75 + f.depth * 0.9:.2f}'
+        f.option_label = '\u00a0\u00a0' * f.depth + f.display_name
+        f.has_children = any(other.is_descendant_of(f) for other in folders)
+    return folders
+
+
 def _redirect_next(request):
     next_url = request.POST.get('next')
     if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
@@ -52,12 +69,14 @@ def _redirect_next(request):
 
 
 # Create your views here.
-# Inbox list (inbox / unread / starred / sent)
+# Inbox list (inbox / unread / starred / sent / archived / a mailbox folder)
 @login_required
 @mailbox_required
 def inbox_list(request):
     folder = request.GET.get('folder', 'inbox')
     emails = Email.objects.filter(owner=request.user).select_related('client', 'lead').prefetch_related('attachments')
+    folders = _folder_tree(request.user, with_unread=True)
+    current_folder = None
 
     if folder == 'sent':
         emails = emails.filter(folder=Email.SENT)
@@ -65,9 +84,16 @@ def inbox_list(request):
         emails = emails.filter(folder=Email.INBOX, is_read=False)
     elif folder == 'starred':
         emails = emails.filter(is_starred=True)
+    elif folder == 'archived':
+        # Received emails that are no longer in any synced folder of the mailbox
+        emails = emails.filter(folder=Email.INBOX, mail_folder__isnull=True)
     else:
-        folder = 'inbox'
-        emails = emails.filter(folder=Email.INBOX)
+        current_folder = next((f for f in folders if str(f.pk) == folder and not f.is_inbox), None)
+        if current_folder:
+            emails = emails.filter(mail_folder=current_folder)
+        else:
+            folder = 'inbox'
+            emails = emails.filter(mail_folder__owner=request.user, mail_folder__imap_name=MailFolder.INBOX)
 
     query = request.GET.get('q')
     if query:
@@ -87,6 +113,10 @@ def inbox_list(request):
         'emails': page_obj.object_list,
         'is_paginated': page_obj.has_other_pages(),
         'folder': folder,
+        'folders': [f for f in folders if not f.is_inbox],
+        'move_targets': folders,
+        'current_folder': current_folder,
+        'folder_form': MailFolderForm(user=request.user),
         'mail_account': MailAccount.objects.filter(user=request.user).first(),
     })
 
@@ -117,6 +147,7 @@ def inbox_detail(request, pk):
         'link_form': link_form,
         'contact': contact,
         'contact_prefill': prefill,
+        'move_targets': [f for f in _folder_tree(request.user) if f.pk != mail.mail_folder_id],
     })
 
 
@@ -228,9 +259,7 @@ def inbox_toggle_star(request, pk):
 @require_POST
 def inbox_delete(request, pk):
     mail = get_object_or_404(Email, pk=pk, owner=request.user)
-    for attachment in mail.attachments.all():
-        attachment.file.delete(save=False)
-    mail.delete()
+    delete_emails(Email.objects.filter(pk=mail.pk))
     messages.success(request, 'Email was removed from the CRM.')
     return redirect('inbox:list')
 
@@ -250,8 +279,14 @@ def inbox_bulk_action(request):
         emails.update(is_read=is_read)
         _push_read_flag(request, emails, is_read)
     elif action == 'delete':
-        count = _delete_emails(emails)
+        count = delete_emails(emails)
         messages.success(request, f'{count} email(s) removed from the CRM.')
+    elif action == 'move':
+        target = MailFolder.objects.filter(owner=request.user, pk=request.POST.get('target_folder') or None).first()
+        if not target:
+            messages.warning(request, 'Choose a folder to move the emails to.')
+        else:
+            _move(request, list(emails), target)
 
     return _redirect_next(request)
 
@@ -278,12 +313,61 @@ def inbox_attachment(request, pk):
     return FileResponse(attachment.file.open('rb'), as_attachment=True, filename=attachment.filename)
 
 
-def _delete_emails(emails):
-    for attachment in EmailAttachment.objects.filter(email__in=emails):
-        attachment.file.delete(save=False)
-    count = emails.count()
-    emails.delete()
-    return count
+def _move(request, emails, target):
+    try:
+        count, gone = move_emails(request.user, emails, target)
+    except MAILBOX_ERRORS as e:
+        messages.error(request, f'Moving failed: {e}')
+        return
+    if count:
+        messages.success(request, f'{count} email(s) moved to {target.path_display}.')
+    if gone:
+        messages.warning(request, f'{gone} email(s) no longer exist in your mailbox (deleted there since the '
+                                  f'last sync) and were moved to Archived in the CRM.')
+    skipped = len(emails) - count - gone
+    if skipped:
+        messages.info(request, f'{skipped} email(s) were not moved: they are already there, sent from the CRM '
+                               f'or no longer in your mailbox.')
+
+
+# Create a folder in the mailbox
+@login_required
+@mailbox_required
+@require_POST
+def inbox_folder_create(request):
+    form = MailFolderForm(request.POST, user=request.user)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect('inbox:list')
+    try:
+        folder = create_folder(request.user, form.cleaned_data['name'], parent=form.cleaned_data['parent'])
+    except MAILBOX_ERRORS as e:
+        messages.error(request, str(e) if isinstance(e, MailError) else f'Creating the folder failed: {e}')
+        return redirect('inbox:list')
+    messages.success(request, f'Folder {folder.path_display} was created in your mailbox.')
+    return redirect(f"{reverse('inbox:list')}?folder={folder.pk}")
+
+
+# Delete a folder (and its subfolders) in the mailbox - its emails are moved to the Inbox
+@login_required
+@mailbox_required
+@require_POST
+def inbox_folder_delete(request, pk):
+    folder = get_object_or_404(MailFolder, pk=pk, owner=request.user)
+    if folder.is_inbox:
+        messages.error(request, 'The Inbox cannot be deleted.')
+        return redirect('inbox:list')
+    name = folder.path_display
+    try:
+        count = delete_folder(request.user, folder)
+    except MAILBOX_ERRORS as e:
+        messages.error(request, str(e) if isinstance(e, MailError) else f'Deleting the folder failed: {e}')
+        return redirect(f"{reverse('inbox:list')}?folder={folder.pk}")
+    subfolders = f' and {count - 1} subfolder(s)' if count > 1 else ''
+    messages.success(request, f'Folder {name}{subfolders} deleted. Its emails were moved to the Inbox.')
+    return redirect('inbox:list')
 
 
 # Mailbox settings of the logged-in user
@@ -305,7 +389,7 @@ def inbox_settings(request):
             else:
                 # Another mailbox has different IMAP UIDs - stored emails stay, but are no longer synced
                 if old_mailbox and old_mailbox != (account.email_address.lower(), account.imap_host.lower()):
-                    Email.objects.filter(owner=request.user, folder=Email.INBOX).update(imap_uid=None)
+                    reset_mailbox(request.user)
                 account.password = password
                 account.is_active = True
                 account.save()
@@ -332,7 +416,7 @@ def inbox_disconnect(request):
         account.is_active = False
         account.save(update_fields=['password_encrypted', 'is_active', 'updated_at'])
     if request.POST.get('remove_emails'):
-        count = _delete_emails(Email.objects.filter(owner=request.user))
+        count = delete_emails(Email.objects.filter(owner=request.user))
         messages.success(request, f'Mailbox disconnected and {count} email(s) removed from the CRM.')
     else:
         messages.success(request, 'Mailbox disconnected. Emails can no longer be sent or synced until you connect again.')
