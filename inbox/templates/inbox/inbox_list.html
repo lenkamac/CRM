@@ -89,6 +89,8 @@
                             <button type="submit" class="btn btn-sm inbox-btn w-100 mt-2">Create folder</button>
                         </form>
                     </li>
+                    <li class="nav-item">
+                        <ul class="nav flex-column flex-nowrap inbox-folder-scroll">
                     {% for f in folders %}
                         <li class="nav-item d-flex align-items-center inbox-folder-item">
                             <a class="nav-link flex-grow-1 text-truncate {% if current_folder.pk == f.pk %}active{% endif %}"
@@ -107,6 +109,8 @@
                     {% empty %}
                         <li class="nav-item small text-secondary px-3">No folders yet. Sync mail to load them from your mailbox.</li>
                     {% endfor %}
+                        </ul>
+                    </li>
                     <li class="nav-item mt-2 border-top pt-2">
                         <a class="nav-link" href="{% url 'inbox:settings' %}">
                             <i class="bi bi-gear me-2"></i>Settings
@@ -298,6 +302,14 @@
         document.getElementById('select-all')?.addEventListener('change', function () {
             document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = this.checked);
         });
+        // Keep the open folder visible inside the scrollable folder list
+        (function () {
+            const box = document.querySelector('.inbox-folder-scroll');
+            const active = box?.querySelector('.nav-link.active');
+            if (box && active) {
+                box.scrollTop = active.offsetTop - box.clientHeight / 2;
+            }
+        })();
     </script>
     <script src="{% static 'js/project.js' %}"></script>
 

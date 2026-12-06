@@ -121,3 +121,12 @@
 .inbox-sidebar-badge {
     font-size: 0.7rem;
 }
+
+/* Scrollable list of mailbox folders */
+.inbox-folder-scroll {
+    max-height: 40vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    position: relative;
+}
