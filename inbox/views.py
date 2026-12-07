@@ -219,7 +219,9 @@ def _send(request, form, reply_to_email=None):
 @require_POST
 def inbox_sync(request):
     try:
-        count = fetch_emails(request.user)
+        # Only the Inbox and the open folder - all folders are synced in the background by cron
+        folder = request.POST.get('folder', '')
+        count = fetch_emails(request.user, folder_ids=[folder] if folder.isdigit() else [])
     except MailNotConfigured as e:
         messages.error(request, str(e))
     except (imaplib.IMAP4.error, OSError) as e:
@@ -229,7 +231,7 @@ def inbox_sync(request):
             messages.success(request, f'{count} new email{"s" if count != 1 else ""} fetched.')
         else:
             messages.info(request, 'No new emails.')
-    return redirect('inbox:list')
+    return _redirect_next(request)
 
 
 @login_required

@@ -128,7 +128,8 @@ def _parse_message(msg):
             continue
         content_type = part.get_content_type()
         filename = part.get_filename()
-        disposition = (part.get('Content-Disposition') or '').lower()
+        # Non-ASCII header values come back as email.header.Header objects, not str
+        disposition = str(part.get('Content-Disposition') or '').lower()
         if filename or 'attachment' in disposition:
             data = part.get_payload(decode=True)
             if data:
@@ -526,12 +527,19 @@ def _fetch_limit(folder):
     return INITIAL_FETCH_LIMIT if folder.is_inbox else INITIAL_FOLDER_FETCH_LIMIT
 
 
-def fetch_emails(user):
-    """Sync the INBOX and the user's own mailbox folders. Returns the number of new emails stored."""
+def fetch_emails(user, folder_ids=None):
+    """Sync the INBOX and the user's own mailbox folders. Returns the number of new emails stored.
+
+    folder_ids=None syncs all folders (cron); a list syncs only the INBOX plus those folders
+    (a quick manual sync from the web UI).
+    """
     account = get_account(user)
     imap = _connect(account)
     try:
         folders = _refresh_folders(imap, user)
+        if folder_ids is not None:
+            wanted = {int(pk) for pk in folder_ids}
+            folders = [f for f in folders if f.is_inbox or f.pk in wanted]
         # Pass 1 for all folders first, so a message moved between folders elsewhere is recognised
         # in pass 2 and keeps its CRM data instead of being downloaded again
         scans = [(folder, _scan_folder(imap, folder, _fetch_limit(folder))) for folder in folders]
