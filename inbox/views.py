@@ -54,10 +54,16 @@ def _folder_tree(user, with_unread=False):
     if with_unread:
         folders = folders.annotate(unread=Count('emails', filter=Q(emails__is_read=False)))
     folders = sorted(folders, key=lambda f: f.sort_key)
+    ancestors = []  # folders on the path to the current one (tree order = parents come first)
     for f in folders:
-        f.indent = f'{0.75 + f.depth * 0.9:.2f}'
+        f.indent = f'{f.depth * 0.9:.2f}'
         f.option_label = '\u00a0\u00a0' * f.depth + f.display_name
         f.has_children = any(other.is_descendant_of(f) for other in folders)
+        # Nearest parent shown in the sidebar (INBOX is not), so subfolders can be collapsed under it
+        while ancestors and not f.is_descendant_of(ancestors[-1]):
+            ancestors.pop()
+        f.parent_pk = ancestors[-1].pk if ancestors and not ancestors[-1].is_inbox else ''
+        ancestors.append(f)
     return folders
 
 

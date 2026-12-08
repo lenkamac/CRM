@@ -108,3 +108,53 @@
         if (!list.contains(e.target) && e.target !== input) closeList();
     });
 })();
+// Collapsible subfolders in the sidebar - collapsed folders are remembered in localStorage
+(function () {
+    const items = Array.from(document.querySelectorAll('.inbox-folder-item[data-folder-pk]'));
+    if (!items.length) return;
+
+    const STORAGE_KEY = 'inbox.collapsedFolders';
+    const byPk = new Map(items.map(li => [li.dataset.folderPk, li]));
+    let collapsed;
+    try {
+        collapsed = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]').map(String));
+    } catch (e) {
+        collapsed = new Set();
+    }
+
+    // Always show the open folder: expand all its parents
+    const current = items.find(li => li.dataset.current);
+    for (let p = current && byPk.get(current.dataset.parentPk); p; p = byPk.get(p.dataset.parentPk)) {
+        collapsed.delete(p.dataset.folderPk);
+    }
+
+    function isHidden(li) {
+        for (let p = byPk.get(li.dataset.parentPk); p; p = byPk.get(p.dataset.parentPk)) {
+            if (collapsed.has(p.dataset.folderPk)) return true;
+        }
+        return false;
+    }
+
+    function render() {
+        items.forEach(li => {
+            li.classList.toggle('inbox-folder-hidden', isHidden(li));
+            const btn = li.querySelector('.inbox-folder-toggle');
+            if (btn) btn.setAttribute('aria-expanded', String(!collapsed.has(li.dataset.folderPk)));
+        });
+    }
+
+    items.forEach(li => {
+        const btn = li.querySelector('.inbox-folder-toggle');
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+            const pk = li.dataset.folderPk;
+            if (collapsed.has(pk)) collapsed.delete(pk); else collapsed.add(pk);
+            // Forget folders that no longer exist
+            collapsed = new Set([...collapsed].filter(k => byPk.has(k)));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify([...collapsed]));
+            render();
+        });
+    });
+
+    render();
+})();

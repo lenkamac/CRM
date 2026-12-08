@@ -3,6 +3,7 @@
     color: #364a69;
     font-weight: 500;
     border-radius: 5px;
+    text-align: left;
 }
 .inbox-folders .nav-link.active {
     background-color: #4c6c8ad9;
@@ -12,13 +13,26 @@
     background-color: rgba(76, 108, 138, 0.15);
 }
 
+/* Panel behind the folder list */
+.inbox-folders {
+    background-color: #ffffff;   /* the panel colour */
+    border-radius: 8px;
+    padding: 0.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Darker text so it stands out on the panel */
+.inbox-folders .nav-link {
+    color: #1f2d3d;
+}
+
 .inbox-folders-title {
     font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: #36373a;
-    padding-left: 1rem;
+    padding-left: 0.5rem;
 }
 .inbox-folder-action {
     color: #364a69;
@@ -68,6 +82,11 @@
     color: white;
 }
 
+.bi-pencil-square {
+    color: #ffffff;
+}
+
+
 .inbox-table td {
     vertical-align: middle;
 }
@@ -93,6 +112,11 @@
 }
 .inbox-star-off {
     color: #adb5bd;
+}
+
+.inbox-folders .nav-item {
+    background-color: transparent;
+    border: 0;
 }
 
 /* Detail */
@@ -143,4 +167,42 @@
     overflow-x: hidden;
     scrollbar-width: thin;
     position: relative;
+}
+
+/* Collapsible subfolders */
+.inbox-folder-toggle,
+.inbox-folder-toggle-spacer {
+    flex: 0 0 1rem;
+    width: 1rem;
+    color: #36373a;
+    line-height: 1;
+}
+.inbox-folder-toggle i {
+    display: inline-block;
+    font-size: 0.7rem;
+    transition: transform 0.15s ease;
+}
+.inbox-folder-toggle[aria-expanded="false"] i {
+    transform: rotate(-90deg);
+}
+.inbox-folder-toggle:hover {
+    color: #1c4e6a;
+}
+.inbox-folder-item.inbox-folder-hidden {
+    display: none !important;
+}
+
+/* Every sidebar row takes the full width */
+.inbox-folders > li,
+.inbox-folder-scroll > li {
+    width: 100%;
+}
+
+/* Everything in the sidebar starts at the same left edge */
+.inbox-folders .nav-link {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+}
+.inbox-folder-toggle {
+    margin-left: 0.25rem;
 }

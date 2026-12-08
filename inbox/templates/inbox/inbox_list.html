@@ -11,10 +11,7 @@
 
     <style>
          body {
-             background-image: url("{% static 'images/34637.png' %}");
-             background-size: cover;
-             background-repeat: no-repeat;
-             background-position: center;
+             background-color: rgb(217 223 228 / 0.85);
          }
     </style>
 
@@ -23,7 +20,14 @@
         <div class="row justify-content-center">
             <div class="col-12">
                 <div class="text-center pt-md-3">
-                    <h4 class="fw-bolder">Inbox{% if current_folder %} <span class="fw-normal text-secondary">/ {{ current_folder.path_display }}</span>{% endif %}</h4>
+                    <h4 class="fw-bolder">Inbox{% if current_folder %} <span class="fw-normal text-secondary-900">/ {{ current_folder.path_display }}</span>{% endif %}</h4>
+                </div>
+                <div class="small text-end text-secondary mt-2 text-break">
+                    {% if mail_account.is_connected %}
+                        <i class="bi bi-circle-fill text-success me-1"></i>{{ mail_account.email_address }}
+                    {% else %}
+                        <i class="bi bi-circle-fill text-secondary me-1"></i>No mailbox connected
+                    {% endif %}
                 </div>
             </div>
             <div class="col-12 text-center">
@@ -35,13 +39,13 @@
             <!-- Folders -->
             <div class="col-12 col-lg-2 mb-3">
                 <a href="{% url 'inbox:compose' %}" class="btn btn-sm inbox-btn w-100 fs-6 fw-bolder mb-2">
-                    <i class="bi bi-pencil-square me-1"></i>Compose
+                    <i class="bi bi-pencil-square me-1"></i>New message
                 </a>
                 <form method="post" action="{% url 'inbox:sync' %}" class="mb-3">
                     {% csrf_token %}
                     <input type="hidden" name="folder" value="{{ folder }}">
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                    <button type="submit" class="btn btn-sm btn-secondary w-100 fs-6">
+                    <button type="submit" class="btn btn-sm btn-secondary w-100 fs-6 fw-bolder">
                         <i class="bi bi-arrow-repeat me-1"></i>Sync mail
                     </button>
                 </form>
@@ -53,6 +57,11 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link {% if folder == 'sent' %}active{% endif %}" href="?folder=sent">
+                            <i class="bi bi-send me-2"></i>Sent
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link {% if folder == 'unread' %}active{% endif %}" href="?folder=unread">
                             <i class="bi bi-envelope me-2"></i>Unread
                         </a>
@@ -60,11 +69,6 @@
                     <li class="nav-item">
                         <a class="nav-link {% if folder == 'starred' %}active{% endif %}" href="?folder=starred">
                             <i class="bi bi-star me-2"></i>Starred
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {% if folder == 'sent' %}active{% endif %}" href="?folder=sent">
-                            <i class="bi bi-send me-2"></i>Sent
                         </a>
                     </li>
                     <li class="nav-item">
@@ -92,14 +96,25 @@
                         </form>
                     </li>
                     <li class="nav-item">
-                        <ul class="nav flex-column flex-nowrap inbox-folder-scroll align-items-start">
+                        <ul class="nav flex-column flex-nowrap inbox-folder-scroll">
                     {% for f in folders %}
-                        <li class="nav-item d-flex align-items-start inbox-folder-item">
+                        <li class="nav-item d-flex align-items-center inbox-folder-item"
+                            data-folder-pk="{{ f.pk }}" data-parent-pk="{{ f.parent_pk }}"
+                            {% if current_folder.pk == f.pk %}data-current="1"{% endif %}
+                            style="padding-left: {{ f.indent }}rem;">
                             <a class="nav-link flex-grow-1 text-truncate {% if current_folder.pk == f.pk %}active{% endif %}"
-                               href="?folder={{ f.pk }}" title="{{ f.path_display }}" style="padding-left: {{ f.indent }}rem;">
+                               href="?folder={{ f.pk }}" title="{{ f.path_display }}">
                                 <i class="bi {% if f.has_children %}bi-folder2-open{% else %}bi-folder{% endif %} me-2"></i>{{ f.display_name }}
                                 {% if f.unread %}<span class="badge bg-secondary float-end">{{ f.unread }}</span>{% endif %}
                             </a>
+                            {% if f.has_children %}
+                                <button type="button" class="btn btn-sm border-0 bg-transparent p-0 inbox-folder-toggle"
+                                        title="Show / hide subfolders" aria-expanded="true">
+                                    <i class="bi bi-chevron-down"></i>
+                                </button>
+                            {% else %}
+                                <span class="inbox-folder-toggle-spacer"></span>
+                            {% endif %}
                             <form method="post" action="{% url 'inbox:folder_delete' f.pk %}"
                                   onsubmit="return confirm('Delete the folder &quot;{{ f.path_display|escapejs }}&quot;{% if f.has_children %} and all its subfolders{% endif %} from your mailbox?\n\nIts emails are moved to your Inbox first, nothing is lost.');">
                                 {% csrf_token %}
@@ -119,13 +134,7 @@
                         </a>
                     </li>
                 </ul>
-                <div class="small text-secondary mt-2 text-break">
-                    {% if mail_account.is_connected %}
-                        <i class="bi bi-circle-fill text-success me-1"></i>{{ mail_account.email_address }}
-                    {% else %}
-                        <i class="bi bi-circle-fill text-secondary me-1"></i>No mailbox connected
-                    {% endif %}
-                </div>
+
             </div>
 
             <!-- Emails -->
